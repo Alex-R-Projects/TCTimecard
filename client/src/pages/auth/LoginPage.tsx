@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, KeyboardEvent, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import Logo from '../../components/Logo';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
@@ -8,6 +8,7 @@ import { Button } from '../../components/ui/button';
 import { InlineError } from '../../components/shared/InlineError';
 import { useAuth } from '../../providers/AuthProvider';
 import { toast } from '../../components/ui/toast';
+import {Eye, EyeOff} from 'lucide-react';
 
 export function LoginPage(): JSX.Element {
   const navigate = useNavigate();
@@ -16,6 +17,8 @@ export function LoginPage(): JSX.Element {
   const [form, setForm] = useState({ identifier: '', password: '' });
   const [errors, setErrors] = useState<{ identifier?: string; password?: string }>({});
   const [submitting, setSubmitting] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [capsLockOn, setCapsLockOn] = useState(false);
 
   const fromState = (location.state as { from?: Location })?.from;
 
@@ -64,6 +67,9 @@ export function LoginPage(): JSX.Element {
     }
   };
 
+  const handlePasswordKeyState = (event: KeyboardEvent<HTMLInputElement>) => {
+    setCapsLockOn(event.getModifierState('CapsLock'));
+  };
   return (
     <div className="flex min-h-screen items-center justify-center px-4 py-10">
       <div className="w-full max-w-4xl grid gap-6 md:grid-cols-[1.2fr_1fr]">
@@ -91,6 +97,7 @@ export function LoginPage(): JSX.Element {
                   placeholder="you@example.com"
                   value={form.identifier}
                   onChange={(e) => setForm((prev) => ({ ...prev, identifier: e.target.value }))}
+                  onBlur={() => setForm((prev) => ({ ...prev, identifier: prev.identifier.trim()}))}
                 />
                 <InlineError message={errors.identifier} />
               </div>
@@ -99,14 +106,32 @@ export function LoginPage(): JSX.Element {
                 <Label htmlFor="password" requiredMark>
                   Password
                 </Label>
-                <Input
-                  id="password"
-                  type="password"
-                  autoComplete="current-password"
-                  placeholder="••••••••"
-                  value={form.password}
-                  onChange={(e) => setForm((prev) => ({ ...prev, password: e.target.value }))}
-                />
+                <div className="relative">
+                  <Input
+                    id="password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    placeholder="••••••••"
+                    value={form.password}
+                    onChange={(e) => setForm((prev) => ({ ...prev, password: e.target.value }))}
+                    onKeyDown={handlePasswordKeyState}
+                    onKeyUp={handlePasswordKeyState}
+                    onBlur={() => setCapsLockOn(false)}
+                    className="pr-10"
+                  />
+                  <Button
+                  type = "button"
+                  variant="ghost"
+                  size="icon"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? <EyeOff className = "h-4 w-4" /> : <Eye className = "h-4 w-4" />}
+                  </Button>
+                </div>
+                {capsLockOn ? <p className = "text-xs text-amber-600">Caps Lock is on.</p> : null}
+
                 <InlineError message={errors.password} />
               </div>
 
