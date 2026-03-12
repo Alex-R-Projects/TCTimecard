@@ -22,7 +22,7 @@ export type ScheduleSnapshotV1 = {
   slotMinutes: number;
   entries: ScheduleSnapshotEntry[];
   intervals: ScheduleSnapshotInterval[];
-  issuedAt: string; // ISO timestamp (UTC)
+  issuedAt?: string; // ISO timestamp (UTC)
   signature?: string;
 };
 
@@ -48,6 +48,98 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   if (typeof value !== 'object') return false;
   const proto = Object.getPrototypeOf(value);
   return proto === Object.prototype || proto === null;
+};
+
+const parseIsoDateOnly = (value: unknown): string | null => {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return null;
+
+  const dt = DateTime.fromISO(trimmed, { zone: 'UTC', setZone: true });
+  if (!dt.isValid) return null;
+
+  return dt.toISODate() ?? null;
+};
+
+const parseIsoTimestamp = (value: unknown): string | null => {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (!trimmed.includes('T')) return null;
+  if (Number.isNaN(Date.parse(trimmed))) return null;
+  return trimmed;
+};
+
+const ISO_TIMESTAMP_WITH_OFFSET =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/;
+
+const parseIsoTimestampWithOffset = (value: unknown): string | null => {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (!ISO_TIMESTAMP_WITH_OFFSET.test(trimmed)) return null;
+  const dt = DateTime.fromISO(trimmed, { setZone: true });
+  return dt.isValid ? trimmed : null;
+};
+
+export const parseScheduleSnapshotV1 = (value: unknown): ScheduleSnapshotV1 | null => {
+  if (!isPlainObject(value)) return null;
+  if (value.version !== 1) return null;
+
+  const record = value as Record<string, unknown>;
+
+  const franchiseId = Number(record.franchiseId);
+  const tutorId = Number(record.tutorId);
+  const workDate = parseIsoDateOnly(record.workDate);
+  const timezone = typeof record.timezone === 'string' ? record.timezone.trim() : '';
+  const slotMinutes = Number(record.slotMinutes);
+
+  if (!Number.isFinite(franchiseId) || !Number.isFinite(tutorId)) return null;
+  if (!workDate) return null;
+  if (!timezone) return null;
+  if (!Number.isInteger(slotMinutes) || slotMinutes <= 0 || slotMinutes > 1440) return null;
+
+  const entriesRaw = record.entries;
+  const intervalsRaw = record.intervals;
+  const issuedAt = parseIsoTimestamp(record.issuedAt);
+
+  if (!Array.isArray(entriesRaw) || !Array.isArray(intervalsRaw)) return null;
+
+  const entries: ScheduleSnapshotEntry[] = [];
+  for (const entry of entriesRaw) {
+    if (!isPlainObject(entry)) return null;
+    const recordEntry = entry as Record<string, unknown>;
+    const timeId = Number(recordEntry.timeId);
+    const timeLabel = recordEntry.timeLabel;
+    if (!Number.isFinite(timeId) || typeof timeLabel !== 'string') return null;
+    entries.push({ timeId, timeLabel: String(timeLabel) });
+  }
+
+  const intervals: ScheduleSnapshotInterval[] = [];
+  for (const interval of intervalsRaw) {
+    if (!isPlainObject(interval)) return null;
+    const recordInterval = interval as Record<string, unknown>;
+    const startAt = parseIsoTimestampWithOffset(recordInterval.startAt);
+    const endAt = parseIsoTimestampWithOffset(recordInterval.endAt);
+    if (!startAt || !endAt) return null;
+    intervals.push({ startAt, endAt });
+  }
+
+  const signature = typeof record.signature === 'string' ? record.signature : undefined;
+
+  return {
+    version: 1,
+    franchiseId,
+    tutorId,
+    workDate,
+    timezone,
+    slotMinutes,
+    entries,
+    intervals,
+    issuedAt: issuedAt ?? undefined,
+    signature
+  };
 };
 
 const canonicalizeJson = (value: unknown): unknown => {
